@@ -394,9 +394,10 @@ def write_stock_updates(stock_ws, stock, updates):
             stock[r][si] = v
 
 
-def cell_range(ws, row, col):
-    """The grid range of one cell (1-based row, 0-based column) for spreadsheet requests."""
-    return {"sheetId": ws.id, "startRowIndex": row - 1, "endRowIndex": row,
+def cell_range(ws, row, col, last=None):
+    """The grid range of one cell (1-based row, 0-based column) for spreadsheet requests, or
+    of that column from `row` down to row `last`."""
+    return {"sheetId": ws.id, "startRowIndex": row - 1, "endRowIndex": last or row,
             "startColumnIndex": col, "endColumnIndex": col + 1}
 
 
@@ -406,34 +407,35 @@ def sheet_tables(ws):
     return next(s.get("tables", []) for s in md["sheets"] if s["properties"]["sheetId"] == ws.id)
 
 
-def date_format_requests(ws, row, vat_cols, fields=tuple(VAT_DATE_FORMATS)):
-    """Requests giving a VAT row's date cells the format their column uses."""
-    return [{"repeatCell": {"range": cell_range(ws, row, vat_cols[k]), "cell": {"userEnteredFormat": VAT_DATE_FORMATS[k]},
+def date_format_requests(ws, row, vat_cols, fields=tuple(VAT_DATE_FORMATS), last=None):
+    """Requests giving a VAT row's date cells (or rows `row` to `last`'s) the format their column uses."""
+    return [{"repeatCell": {"range": cell_range(ws, row, vat_cols[k], last), "cell": {"userEnteredFormat": VAT_DATE_FORMATS[k]},
                             "fields": ",".join(f"userEnteredFormat.{f}" for f in VAT_DATE_FORMATS[k])}}
             for k in fields]
 
 
-def new_row_requests(ws, row, tables, formula_cols):
-    """Requests to get a new VAT row ready.
+def new_row_requests(ws, row, tables, formula_cols, last=None):
+    """Requests to get a new VAT row ready (or rows `row` to `last`).
 
     Stretches the table down to include it, so it gets the table's formatting (typing
     below a table in the browser does this; the API doesn't), and copies the formatting
     (borders etc.) and formulas (MARGIN and VAT DUE) from the row above. `tables` is kept
     up to date as it grows.
     """
-    requests = []
+    requests, last = [], last or row
     for t in tables:
-        if t["range"].get("endRowIndex", 0) < row:
-            t["range"]["endRowIndex"] = row
+        if t["range"].get("endRowIndex", 0) < last:
+            t["range"]["endRowIndex"] = last
             requests.append({"updateTable": {"table": {"tableId": t["tableId"], "range": {**t["range"], "sheetId": ws.id}},
                                              "fields": "range"}})
     if row > 2:
         # The row above's look (borders, fonts, alignment), as rows typed in the browser get;
         # the date formats go on after (see date_format_requests).
         requests.append({"copyPaste": {"source": {"sheetId": ws.id, "startRowIndex": row - 2, "endRowIndex": row - 1},
-                                       "destination": {"sheetId": ws.id, "startRowIndex": row - 1, "endRowIndex": row},
+                                       "destination": {"sheetId": ws.id, "startRowIndex": row - 1, "endRowIndex": last},
                                        "pasteType": "PASTE_FORMAT"}})
-        requests += [{"copyPaste": {"source": cell_range(ws, row - 1, c), "destination": cell_range(ws, row, c),
+        # (Pasted into several rows, each gets the formula with its own row number.)
+        requests += [{"copyPaste": {"source": cell_range(ws, row - 1, c), "destination": cell_range(ws, row, c, last),
                                     "pasteType": "PASTE_FORMULA"}} for c in formula_cols]
     return requests
 
@@ -601,13 +603,15 @@ def record_orders(book, orders, on_saved=None):
             rest = [j for j, (o, t, _, _) in enumerate(new[k:], start=k + 1)
                     if t.lower() == name and not o.get("warning")]
             if rest and confirm(f"Add the other {len(rest)} \"{title}\" item(s) too, all not in stock?"):
-                for count, j in enumerate(rest, start=1):
-                    o, t, p, _ = new[j - 1]
-                    if book.record(t, o["date"], o["buyer"], p, stock_item(book.stock, t, []), ask=False,
-                                   quiet=f"({count} of {len(rest)}) "):
-                        done.add(j)
-                        if on_saved:
-                            on_saved(o)
+                # Saved together in one go (see SalesBook.record_many), then listed.
+                sales = [(t, o["date"], o["buyer"], p) for o, t, p, _ in (new[j - 1] for j in rest)]
+                vat_rows = book.record_many(sales)
+                for count, (j, n, (t, date_sold, buyer, p)) in enumerate(zip(rest, vat_rows, sales), start=1):
+                    print(f"  ({count} of {len(rest)}) Saved VAT row {n}: {t} | {date_sold} | {buyer} | {p or '-'}")
+                    done.add(j)
+                if on_saved:  # once per order (an order can have several of these)
+                    for o in {id(new[j - 1][0]): new[j - 1][0] for j in rest}.values():
+                        on_saved(o)
                 print(f"  Added all {len(rest)} other \"{title}\" item(s).")
     if more := sum(passed_over.values()):
         print(f"\nSkipped {more} more item(s) with the same name as one you skipped:")
@@ -693,3 +697,25 @@ class SalesBook:
         self.used_stock.update(rows)
         self.next_row += 1
         return True
+
+    def record_many(self, sales):
+        """Save several sales that aren't in the Stock Sheet, each (item, date sold, buyer, price),
+        all at once: a VAT row each, in a few requests rather than a few per row, so Google's
+        limit on changes per minute isn't reached. Nothing is saved if it fails. Returns the
+        VAT row numbers."""
+        first, last = self.next_row, self.next_row + len(sales) - 1
+        if last > self.vat.row_count:
+            self.vat.add_rows(last - self.vat.row_count)
+        self.vat.spreadsheet.batch_update({"requests": new_row_requests(self.vat, first, self.tables,
+                                                                        self.formula_cols, last)
+                                           + date_format_requests(self.vat, first, self.vat_cols, last=last)})
+        cells = []
+        for n, (item, date_sold, buyer, price) in enumerate(sales, start=first):
+            # Not in stock: the purchase details are left blank for later (see --fill).
+            row = ["", "", item, "", "", date_sold, buyer, price]
+            cells += [{"range": rowcol_to_a1(n, c + 1), "values": [[v]]} for c, v in zip(self.vat_cols, row) if v]
+        self.vat.batch_update(cells, value_input_option="USER_ENTERED")
+        for item, date_sold, buyer, _ in sales:
+            self.recorded[sale_key(item, buyer, date_sold)] += 1
+        self.next_row = last + 1
+        return list(range(first, last + 1))
