@@ -151,8 +151,8 @@ Then:
    - type **s** to skip it, and every other item with the same name, for this run.
 3. It saves straight away. **Save?** is only asked when stock rows were picked, the
    order has a warning, or the date bought is after the date sold.
-4. After an item that isn't in stock, it offers to add **all the other items with the same
-   name** at once, also as not in stock.
+4. After an item that isn't in stock, it adds **all the other items with the same name**
+   straight away, also as not in stock. Any of them with a warning are still asked about one by one.
 
 What's recorded:
 - only items that have been sent (eBay: dispatched; Shopify: fulfilled);
@@ -205,7 +205,7 @@ has something to work on:
 | Try | What's there |
 |---|---|
 | `--ebay` | 6 example orders. Two buyers of *Space Quest Adventures* get the two copies, oldest first; one order has two different items; one was partly refunded (warning); one hasn't been sent (skipped); one was fully refunded (ignored). |
-| `--shopify` | 9 example orders. 2 *Squishy Stress Balls* matched to stock; 3 *Glow Edition* balls that aren't in stock (offered to add all at once); a postage-only refund (recorded normally); a refunded keyring (left out); a discount code (warning); an unsent order and a fully refunded one. |
+| `--shopify` | 9 example orders. 2 *Squishy Stress Balls* matched to stock; 3 *Glow Edition* balls that aren't in stock (the other two are added automatically after the first); a postage-only refund (recorded normally); a refunded keyring (left out); a discount code (warning); an unsent order and a fully refunded one. |
 | Vinted (no argument) | Open `examples/vinted-sale-EXAMPLE.txt` and press **Ctrl+A**, **Ctrl+C** while the script waits. `vinted-bundle-EXAMPLE.txt` is a 2-item bundle: when asked for the item names, paste the two lines at the bottom of the file. |
 | `--fill` | The *Puzzle Platformer 2* sale was entered as not in stock, but it is in the Stock Sheet. |
 | `--merge` | The two *Blu-ray Film Collection* rows (VAT rows 5–6) were really one listing. |

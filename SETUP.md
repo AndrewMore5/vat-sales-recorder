@@ -27,7 +27,8 @@ It asks which date to record from (Enter for everything in the report), then goe
 each item: pick its Stock Sheet row, **Enter** if it isn't in stock, or **s** to skip it (and
 the rest with that name) this time. It saves straight away; **Save?** is only asked when a
 stock row was picked, the order has a warning, or the date bought is after the date sold.
-After an item that isn't in stock, it offers to add all the others with the same name at once.
+After an item that isn't in stock, it adds all the others with the same name straight away
+(except any with a warning, which are asked about one by one).
 - Only items that have been **sent** (eBay: dispatched; Shopify: fulfilled).
 - **Fully refunded** orders are ignored completely (not recorded or listed); **cancelled** ones are skipped.
 - **Buyer**: the buyer's real name (Shopify: the billing name, i.e. who paid).

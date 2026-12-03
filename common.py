@@ -552,9 +552,10 @@ def record_orders(book, orders, on_saved=None):
 
     A sale is saved as soon as it's matched to the Stock Sheet; Save? is only asked when a stock
     row was picked (saving marks it sold), the order has a warning, or the date bought is after
-    the date sold. After a sale that isn't in stock, it offers to add all the rest with the same
-    name there and then, also not in stock (so they sit together in the VAT sheet). Typing s at the stock search skips a sale, and the rest
-    with its name, for this run (they stay in the report for next time).
+    the date sold. After a sale that isn't in stock, all the rest with the same name are added
+    there and then, also not in stock (so they sit together in the VAT sheet) - except any with
+    a warning, which are still asked about one at a time. Typing s at the stock search skips a
+    sale, and the rest with its name, for this run (they stay in the report for next time).
     """
     units, new, seen = 0, [], Counter()
     # Oldest sale first, so earlier sales take the older stock (as with "oldest stock first"):
@@ -573,7 +574,7 @@ def record_orders(book, orders, on_saved=None):
     print(f"\n{len(orders)} order(s) with {units} item(s) found;"
           f" {units - len(new)} already in the VAT sheet, {len(new)} to record.")
     passed_over = Counter()  # item names skipped this run (lower case) -> how many more were skipped
-    offered = set()  # item names (lower case) already offered to add all at once
+    added = set()    # item names (lower case) whose rest were added all at once
     done = set()     # positions in `new` already added that way
     for k, (order, title, price, which) in enumerate(new, start=1):
         name, warning = title.lower(), order.get("warning")
@@ -597,12 +598,13 @@ def record_orders(book, orders, on_saved=None):
             continue
         if on_saved:
             on_saved(order)
-        # Not in stock: offer to add all the rest with this name now, the same way (once per name).
-        if not info["rows"] and name not in offered:
-            offered.add(name)
+        # Not in stock: add all the rest with this name now, the same way (once per name).
+        if not info["rows"] and name not in added:
+            added.add(name)
             rest = [j for j, (o, t, _, _) in enumerate(new[k:], start=k + 1)
                     if t.lower() == name and not o.get("warning")]
-            if rest and confirm(f"Add the other {len(rest)} \"{title}\" item(s) too, all not in stock?"):
+            if rest:
+                print(f"  Adding the other {len(rest)} \"{title}\" item(s) too, all not in stock.")
                 # Saved together in one go (see SalesBook.record_many), then listed.
                 sales = [(t, o["date"], o["buyer"], p) for o, t, p, _ in (new[j - 1] for j in rest)]
                 vat_rows = book.record_many(sales)
