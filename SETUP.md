@@ -32,7 +32,8 @@ After an item that isn't in stock, it adds all the others with the same name str
 - Only items that have been **sent** (eBay: dispatched; Shopify: fulfilled).
 - **Fully refunded** orders are ignored completely (not recorded or listed); **cancelled** ones are skipped.
 - **Buyer**: the buyer's real name (Shopify: the billing name, i.e. who paid).
-- **Price**: the item price only, **no postage**. Each unit gets its own VAT row
+- **Price**: the item price. On Shopify, the postage the buyer paid is added to the order's
+  NeeDoh items, shared evenly between them; other items (e.g. cards) get none. eBay: no postage. Each unit gets its own VAT row
   (2 × £7.50 is two rows of £7.50), with the order date as date sold.
 - Items already in the VAT sheet are skipped, so running a report twice adds nothing.
 
@@ -42,7 +43,7 @@ recordable is left the script offers to delete the report.
 ## Partial refunds and discounts
 - **Shopify**: the export only gives each order's refund total, so the script works out what
   was refunded from the amount:
-  - a refund of just the postage, or of items that weren't sent: nothing changes;
+  - a refund of just the postage: no postage is added; of items that weren't sent: nothing changes;
   - a refund matching whole items (with or without the postage): those items are left out,
     and the order is shown with a note saying which, to check before saving;
   - everything sent refunded: ignored, like a fully refunded order;

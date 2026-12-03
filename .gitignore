@@ -10,3 +10,5 @@ __pycache__
 *.csv
 # ...except the made-up example reports
 !examples/*.csv
+# Vinted balance statements: buyers' names
+*.pdf

@@ -3,8 +3,8 @@
 In Shopify admin: Orders -> Export -> All orders (or a date range) -> CSV, and put the file
 in the shopifycsv folder. The script reads the newest export (orders_export....csv) there.
 Only items that have been sent (fulfilled) are recorded; cancelled and fully refunded orders
-are skipped, and postage isn't included in the price. See reports.py for how the export is
-worked through.
+are skipped. The postage the buyer paid is part of the price of the order's NeeDohs, shared
+evenly between them (see add_postage); other items, e.g. cards, are sent free. See reports.py for how the export is worked through.
 """
 from collections import Counter
 from datetime import datetime
@@ -41,13 +41,17 @@ def read_orders(path):
         prices = [pence(line["Lineitem price"]) * q - pence(line["Lineitem discount"])
                   for line, q in zip(sent, quantities)]
         warnings = []
-        # Items that weren't sent are already left out, so their refund doesn't matter; nor
-        # does a refund of the postage, which isn't part of the price.
+        # Items that weren't sent are already left out, so their refund doesn't matter. Postage
+        # refunded (on its own or with items) wasn't kept, so it isn't added to the price.
         unsent = sum(pence(line["Lineitem price"]) * int(line["Lineitem quantity"] or 1)
                      for line in lines if line["Lineitem fulfillment status"] != "fulfilled")
         refunded, postage = pence(order["Refunded Amount"]) - unsent, pence(order.get("Shipping", ""))
-        if refunded not in (0, postage):
-            returned = refunded_units(prices, quantities, refunded, postage)
+        if postage and refunded == postage:
+            postage = 0
+        elif refunded:
+            returned, with_postage = refunded_units(prices, quantities, refunded, postage)
+            if with_postage:
+                postage = 0
             if returned is None:
                 warnings.append(f"{pounds(refunded)} of this order was refunded - the price above is before the refund.")
             else:
@@ -60,6 +64,7 @@ def read_orders(path):
                 if not kept:  # everything sent was refunded: as good as fully refunded
                     continue
                 sent, quantities, prices = ([x[k] for k in kept] for x in (sent, quantities, prices))
+        prices = add_postage(prices, quantities, postage, [takes_postage(line["Lineitem name"]) for line in sent])
         if pence(order["Discount Amount"]):
             warnings.append(f"a discount code took {money(order['Discount Amount'])} off this order"
                             " - the price above is before the discount.")
@@ -75,20 +80,49 @@ def read_orders(path):
     return orders, skipped
 
 
+def takes_postage(title):
+    """Whether an item carries postage in its price: only NeeDohs do (cards etc. are sent free)."""
+    return "needoh" in title.lower().replace(" ", "")
+
+
+def add_postage(prices, quantities, postage, eligible):
+    """Each line's price with its share of the order's postage: shared evenly between the units
+    of the lines that are `eligible` (see takes_postage), any odd pennies going to the first
+    ones. With none eligible, nothing is added. `prices` are each line's total for its
+    `quantities` units."""
+    units = sum(q for q, ok in zip(quantities, eligible) if ok)
+    if not units:
+        return list(prices)
+    share, extra = divmod(postage, units)
+    out, unit = [], 0
+    for price, q, ok in zip(prices, quantities, eligible):
+        if ok:
+            price += share * q + max(0, min(q, extra - unit))
+            unit += q
+        out.append(price)
+    return out
+
+
 def refunded_units(prices, quantities, refunded, shipping):
-    """Which items a refund was for, worked out from its amount: {line index: units}, or None
-    if no set of whole items (with or without the postage) adds up to it, or more than one
-    different set does. `prices` are each line's total for its `quantities` units."""
+    """Which items a refund was for, worked out from its amount, and whether the postage was
+    refunded with them: ({line index: units}, True/False), or (None, False) if no set of whole
+    items (with or without the postage) adds up to it, or more than one different set does.
+    `prices` are each line's total for its `quantities` units."""
     units = [i for i, q in enumerate(quantities) for _ in range(q)]
     if len(units) > 12:  # too many to try every set
-        return None
+        return None, False
     found = set()
     for mask in range(1, 2 ** len(units)):
         chosen = [units[b] for b in range(len(units)) if mask >> b & 1]
         total = sum(prices[i] // quantities[i] for i in chosen)
-        if total in (refunded, refunded - shipping):
-            found.add(tuple(sorted(Counter(chosen).items())))
-    return dict(found.pop()) if len(found) == 1 else None
+        if total == refunded:
+            found.add((tuple(sorted(Counter(chosen).items())), False))
+        elif shipping and total == refunded - shipping:
+            found.add((tuple(sorted(Counter(chosen).items())), True))
+    if len({items for items, _ in found}) != 1:
+        return None, False
+    items, with_postage = found.pop()
+    return dict(items), with_postage
 
 
 def run(book):

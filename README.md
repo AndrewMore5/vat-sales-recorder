@@ -158,11 +158,13 @@ What's recorded:
 - only items that have been sent (eBay: dispatched; Shopify: fulfilled);
 - not cancelled orders; fully refunded orders are ignored completely (not recorded or listed);
 - the buyer's real name (Shopify: the billing name);
-- the item price with **no postage**, one VAT row per unit, with the order date as the date sold.
+- the item price, one VAT row per unit, with the order date as the date sold. **Postage**: on Shopify,
+  the postage the buyer paid is added to the order's NeeDoh items, shared evenly between them
+  (other items, like cards, are sent free and get none). eBay prices don't include postage.
 
 **Shopify refunds**: the export only gives each order's refund total, so the script works out
-what was refunded from the amount. A refund of just the postage changes nothing. A refund that
-matches whole items (with or without the postage) leaves those items out, and the order is
+what was refunded from the amount. A refund of just the postage means no postage is added. A
+refund that matches whole items (with or without the postage) leaves those items out, and the order is
 shown with a note saying which. If everything sent was refunded, the order is ignored like a fully refunded one.
 
 A refund it can't match, an eBay partial refund, or a Shopify discount code is shown with a
