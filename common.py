@@ -625,7 +625,7 @@ class SalesBook:
         self.next_row = 1 + max((n for n, r in recs.items() if any(r)), default=1)
         # Read once: the tables to stretch over new rows, and the columns whose formulas they copy.
         self.tables = sheet_tables(vat)
-        # (On a new VAT sheet with no sales yet, row 2 holds just the formulas; see newsheets.py.)
+        # (If a VAT sheet has no sales yet but has formulas in row 2, they're copied from there.)
         formula_row = max(self.next_row - 1, 2)
         last = vat.get(f"{formula_row}:{formula_row}", value_render_option="FORMULA")
         self.formula_cols = [c for c, f in enumerate(last[0] if last else [])

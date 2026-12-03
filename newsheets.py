@@ -1,18 +1,26 @@
-"""--setup: turn two blank Google Sheets into a new VAT sheet and Stock Sheet.
+"""--setup: turn two blank Google Sheets into an example VAT sheet and Stock Sheet.
+
+This is for trying the script out or showing it off (the same example sheets are also in
+the examples folder as Excel files, to import into Google Sheets by hand; see export_examples): the sheets get the same layout as the
+originals (headers, a table with a coloured header and banded rows, frozen header row, column
+widths, £ and date formats, and the MARGIN and VAT DUE formulas) and are filled with made-up
+example stock and sales (see EXAMPLE_STOCK and EXAMPLE_SALES). Their IDs are then saved in .env.
 
 The sheets are made by you (so you own them) and shared with the service account; a
-service account can't own files itself. Each gets the same layout as the originals:
-headers, a table with a coloured header and banded rows, frozen header row, column widths,
-£ and date formats - and on the VAT sheet the MARGIN and VAT DUE formulas, which each new
-sale's row copies from the row above. Their IDs are then saved in .env.
+service account can't own files itself.
 """
 import json
 import re
+import sys
+from datetime import datetime
+from pathlib import Path
 
 from common import confirm
 
 GBP = {"type": "CURRENCY", "pattern": "[$£-809]#,##0.00"}
 WHITE, PALE = {"red": 1, "green": 1, "blue": 1}, {"red": 0.965, "green": 0.973, "blue": 0.976}
+VAT_HEADER = {"red": 0.208, "green": 0.408, "blue": 0.329}  # the header colours of the originals
+STOCK_HEADER = {"red": 0.384, "green": 0.431, "blue": 0.478}
 
 # (header, width in pixels, number format, extra cell format); the VAT headers are the ones
 # common.VAT_LABELS looks for (spelling included), and the column order is the original's.
@@ -28,8 +36,13 @@ VAT_COLUMNS = [
     ("MARGIN ON SALE", 164, GBP, {}),
     ("VAT DUE", 163, GBP, {}),
 ]
-# Margin is price paid minus cost; VAT due under the margin scheme is 1/6 of the margin.
-VAT_FORMULAS = {"I2": "=G2-E2", "J2": "=0.1667*I2"}
+
+
+def vat_formulas(row):
+    """MARGIN ON SALE (price paid minus cost) and VAT DUE (1/6 of the margin, the margin
+    scheme rate) for VAT row `row`; each new sale's row copies them from the row above."""
+    return [f"=G{row}-E{row}", f"=0.1667*I{row}"]
+
 # The Stock Sheet is read by position, columns A-H (see common.py).
 STOCK_COLUMNS = [
     ("Item", 581, None, {}),
@@ -40,6 +53,50 @@ STOCK_COLUMNS = [
     ("Date Sold", 212, {"type": "DATE", "pattern": "dd/mm/yyyy"}, {}),
     ("Sold Price", 174, GBP, {}),
     ("Name Of Buyer", 258, None, {}),
+]
+
+# Made-up example data; every name is fictional. Stock Sheet rows: item, date purchased,
+# purchase price, seller, receipt, then date sold, sold price and buyer once sold.
+EXAMPLE_STOCK = [
+    ["Super Kart Racer - Nintendo Wii Game Boxed w/ Manual", "02/09/2026", "2.00", "Car Boot Sale", "#101",
+     "14/09/2026", "6.50", "Sam Taylor"],
+    ["Space Quest Adventures - Sony PS3 Game Boxed", "02/09/2026", "1.50", "Car Boot Sale", "#101"],
+    ["Retro Handheld Console - Boxed", "05/09/2026", "18.00", "Example Trader", "#102",
+     "20/09/2026", "35.00", "Alex Morgan"],
+    ["Space Quest Adventures - Sony PS3 Game Boxed", "05/09/2026", "1.00", "Example Trader", "#102"],
+    ["Football Trading Card - Striker Rookie Gold /50", "10/09/2026", "12.00", "Card Fair", "#103",
+     "25/09/2026", "9.00", "Jordan Lee"],
+    ["Blu-ray Film Collection - Disc 1", "12/09/2026", "0.50", "Charity Shop", "#104",
+     "30/09/2026", "3.00", "Chris Patel"],
+    ["Blu-ray Film Collection - Disc 2", "12/09/2026", "0.50", "Charity Shop", "#104",
+     "30/09/2026", "3.00", "Chris Patel"],
+    ["Squishy Stress Ball - Random Colour", "01/10/2026", "1.20", "Wholesale Supplier", "#105"],
+    ["Squishy Stress Ball - Random Colour", "01/10/2026", "1.20", "Wholesale Supplier", "#105"],
+    ["Puzzle Platformer 2 - Nintendo Switch Game", "03/10/2026", "8.00", "Online Auction", "#106"],
+    ["Racing Wheel Controller - Sony PS3", "03/10/2026", "6.00", "Online Auction", "#106",
+     "15/10/2026", "15.00", "Riley Evans"],
+    ["Football Trading Card - Midfielder Silver /99", "10/10/2026", "4.00", "Card Fair", "#107"],
+    ["Classic Arcade Collection - Xbox 360 Game", "12/10/2026", "1.00", "Car Boot Sale", "#108"],
+]
+# VAT sheet rows (A-H; the formulas go in I and J), showing what each part of the script does:
+EXAMPLE_SALES = [
+    # Sales recorded from the stock above (purchase details pulled in from its row)...
+    ["#101", "02/09/2026", "Super Kart Racer - Nintendo Wii Game Boxed w/ Manual", "Car Boot Sale", "2.00",
+     "14/09/2026", "6.50", "Sam Taylor"],
+    ["#102", "05/09/2026", "Retro Handheld Console - Boxed", "Example Trader", "18.00",
+     "20/09/2026", "35.00", "Alex Morgan"],
+    # ...one sold at a loss...
+    ["#103", "10/09/2026", "Football Trading Card - Striker Rookie Gold /50", "Card Fair", "12.00",
+     "25/09/2026", "9.00", "Jordan Lee"],
+    # ...two rows that were really one listing (try --merge on them)...
+    ["#104", "12/09/2026", "Blu-ray Film Collection - Disc 1", "Charity Shop", "0.50",
+     "30/09/2026", "3.00", "Chris Patel"],
+    ["#104", "12/09/2026", "Blu-ray Film Collection - Disc 2", "Charity Shop", "0.50",
+     "30/09/2026", "3.00", "Chris Patel"],
+    ["#106", "03/10/2026", "Racing Wheel Controller - Sony PS3", "Online Auction", "6.00",
+     "15/10/2026", "15.00", "Riley Evans"],
+    # ...and one entered as not in stock, though it is in the Stock Sheet (try --fill on it).
+    ["", "", "Puzzle Platformer 2 - Nintendo Switch Game", "", "", "02/11/2026", "20.00", "Casey Brown"],
 ]
 
 
@@ -73,17 +130,24 @@ def layout_requests(ws, columns, table_name, header_colour):
     return requests
 
 
-def set_up(ws, columns, table_name, header_colour, formulas=None):
-    """Lay out blank worksheet `ws` (see layout_requests) and write its headers and formulas."""
+def set_up(ws, columns, table_name, header_colour, rows, formulas=None):
+    """Lay out blank worksheet `ws` (see layout_requests) and write its headers and `rows`,
+    each followed by formulas(row number) if given."""
     sh = ws.spreadsheet
     # UK locale, so £ prices and dd/mm/yyyy dates are read the way the script writes them.
     sh.batch_update({"requests": [{"updateSpreadsheetProperties": {
         "properties": {"locale": "en_GB", "timeZone": "Europe/London"}, "fields": "locale,timeZone"}}]})
-    ws.update([[name for name, *_ in columns]], "A1")
     sh.batch_update({"requests": layout_requests(ws, columns, table_name, header_colour)})
-    if formulas:
-        ws.batch_update([{"range": cell, "values": [[f]]} for cell, f in formulas.items()],
-                        value_input_option="USER_ENTERED")
+    # As if typed in, so the dates and prices become real dates and numbers.
+    ws.update(sheet_values(columns, rows, formulas), "A1", value_input_option="USER_ENTERED")
+
+
+def sheet_values(columns, rows, formulas=None):
+    """The headers, then each of `rows` padded to the columns and followed by formulas(row
+    number) if given."""
+    width = len(columns) - (2 if formulas else 0)
+    return [[name for name, *_ in columns]] + [
+        (row + [""] * width)[:width] + (formulas(n) if formulas else []) for n, row in enumerate(rows, start=2)]
 
 
 def open_blank(gc, what, robot):
@@ -131,7 +195,7 @@ def save_ids(path, vat_id, stock_id):
 def run(gc, creds_path, env_path):
     """Set up a new VAT sheet and Stock Sheet from two blank sheets, and save their IDs."""
     robot = json.loads(creds_path.read_text(encoding="utf-8"))["client_email"]
-    print("Set up a new VAT sheet and Stock Sheet.\n"
+    print("Set up an example VAT sheet and Stock Sheet, filled with made-up stock and sales.\n"
           "1. Make two new, blank Google Sheets in your own Google Drive (e.g. at sheets.new),\n"
           "   named for example 'VAT' and 'Stock Sheet'.\n"
           f"2. Share each one with {robot} as an Editor.\n"
@@ -143,9 +207,71 @@ def run(gc, creds_path, env_path):
     if not confirm(f"Set up '{vat.spreadsheet.title}' as the VAT sheet and"
                    f" '{stock.spreadsheet.title}' as the Stock Sheet?"):
         raise SystemExit("Nothing changed.")
-    set_up(vat, VAT_COLUMNS, "VAT", {"red": 0.208, "green": 0.408, "blue": 0.329}, VAT_FORMULAS)
-    print("  VAT sheet set up.")
-    set_up(stock, STOCK_COLUMNS, "Stock", {"red": 0.384, "green": 0.431, "blue": 0.478})
-    print("  Stock Sheet set up.")
+    set_up(vat, VAT_COLUMNS, "VAT", VAT_HEADER, EXAMPLE_SALES, vat_formulas)
+    print(f"  VAT sheet set up, with {len(EXAMPLE_SALES)} example sales.")
+    set_up(stock, STOCK_COLUMNS, "Stock", STOCK_HEADER, EXAMPLE_STOCK)
+    print(f"  Stock Sheet set up, with {len(EXAMPLE_STOCK)} example items.")
     save_ids(env_path, vat.spreadsheet.id, stock.spreadsheet.id)
-    print("\nDone. Add your stock to the Stock Sheet, then run the script as usual to record sales.")
+    print("\nDone. Things to try:\n"
+          "  record_sales.py           record a Vinted sale (or --ebay / --shopify with a report)\n"
+          "  record_sales.py --fill    match the Puzzle Platformer 2 sale to its stock row\n"
+          "  record_sales.py --merge   combine the two Blu-ray rows into one listing")
+
+
+def export_examples(folder):
+    """Save the example sheets as Excel files in `folder`, to import into Google Sheets by hand.
+
+    Run `python newsheets.py` to make them again after changing the example data (needs the
+    openpyxl package: pip install openpyxl; the script itself doesn't). Cells are styled one by
+    one (header colour, banded rows, borders) rather than as an Excel table, so the look
+    survives the import into Google Sheets.
+    """
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
+    def hex_colour(c):
+        return "".join(f"{round(c[k] * 255):02X}" for k in ("red", "green", "blue"))
+
+    def excel_format(number):
+        if not number:
+            return None
+        return '"£"#,##0.00' if number["type"] == "CURRENCY" else number["pattern"]
+
+    line = Side(style="thin")
+    border = Border(top=line, bottom=line, left=line, right=line)
+    band = PatternFill("solid", fgColor=hex_colour(PALE))
+    folder.mkdir(exist_ok=True)
+    for name, columns, rows, formulas, header in (
+            ("Example VAT sheet", VAT_COLUMNS, EXAMPLE_SALES, vat_formulas, VAT_HEADER),
+            ("Example Stock Sheet", STOCK_COLUMNS, EXAMPLE_STOCK, None, STOCK_HEADER)):
+        book = Workbook()
+        ws = book.active
+        ws.title = "Sheet1"
+        ws.freeze_panes = "A2"
+        for r, row in enumerate(sheet_values(columns, rows, formulas), start=1):
+            for c, (value, (_, width, number, extra)) in enumerate(zip(row, columns), start=1):
+                cell = ws.cell(r, c)
+                if r == 1:
+                    cell.value = value
+                    cell.font = Font(bold=True, color="FFFFFF")
+                    cell.fill = PatternFill("solid", fgColor=hex_colour(header))
+                    cell.alignment = Alignment(horizontal="center")
+                    ws.column_dimensions[cell.column_letter].width = width / 7  # pixels to Excel's width
+                else:
+                    # Dates and prices as real dates and numbers, as they would be typed in.
+                    if number and value and not str(value).startswith("="):
+                        value = datetime.strptime(value, "%d/%m/%Y") if number["type"] == "DATE" else float(value)
+                    cell.value = value or None
+                    if number:
+                        cell.number_format = excel_format(number)
+                    if extra.get("horizontalAlignment"):
+                        cell.alignment = Alignment(horizontal=extra["horizontalAlignment"].lower())
+                    if r % 2 == 0:
+                        cell.fill = band
+                cell.border = border
+        book.save(folder / f"{name}.xlsx")
+        print(f"Saved {folder / name}.xlsx")
+
+
+if __name__ == "__main__":
+    export_examples(Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "examples")

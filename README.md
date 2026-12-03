@@ -58,14 +58,20 @@ Needs Windows, because the Vinted mode reads the clipboard and keyboard.
      (see `service_accountexample.json` for its layout). It's in `.gitignore`: never upload it.
 
 5. **Point it at your sheets.** Either:
-   - **Start new sheets** (recommended for a new user): make two new, blank Google Sheets in
+   - **Try it with example sheets**: make two new, blank Google Sheets in
      your own Google Drive (e.g. at [sheets.new](https://sheets.new)), share each with the
      service account's email address (`client_email` in the key) as an **Editor**, then run:
      ```powershell
      .venv\Scripts\python.exe record_sales.py --setup
      ```
-     Paste each sheet's link when asked. It sets them up (see [`--setup`](#--setup)) and
-     saves their IDs in `.env` for you.
+     Paste each sheet's link when asked. It fills them with made-up example stock and sales
+     (see [`--setup`](#--setup)) and saves their IDs in `.env` for you.
+   - **Or import the example sheets by hand**: the same example sheets are in the
+     [`examples`](examples) folder as Excel files. Upload `Example VAT sheet.xlsx` and
+     `Example Stock Sheet.xlsx` to Google Drive and open each with **Google Sheets**
+     (or in a blank sheet: File → Import → Upload → *Replace spreadsheet*). Then **File → Save
+     as Google Sheets** if offered, share both with the service account as an **Editor**, and
+     put their IDs in `.env` as below. Check **File → Settings → Locale** is *United Kingdom*.
    - **Or use sheets you already have**: share both with the service account as an
      **Editor**, copy `.env.example` to `.env` and put in your two sheet IDs (the long ID in
      each sheet's URL, `docs.google.com/spreadsheets/d/<ID>/edit`):
@@ -109,7 +115,7 @@ Each run first checks for VAT rows that can now be completed from the Stock Shee
 | `--shopify` | **Shopify**: record the fulfilled orders in the newest Shopify orders export in `shopifycsv/`. |
 | `--fill` | Match VAT rows that were entered as "not in stock" to the Stock Sheet and fill in their purchase details. |
 | `--merge` | Combine several VAT rows that were really one listing into a single row. |
-| `--setup` | Turn two blank Google Sheets into a new VAT sheet and Stock Sheet, and save their IDs in `.env`. |
+| `--setup` | Turn two blank Google Sheets into an example VAT sheet and Stock Sheet, filled with made-up data, and save their IDs in `.env`. |
 | `--test` | Use the newest **"Copy of …"** of each sheet instead of the real ones. Add it to any of the above. |
 
 Use one of `--setup`, `--ebay`, `--shopify`, `--fill` or `--merge` at a time, plus `--test` if
@@ -179,14 +185,24 @@ others are removed. You're warned if the rows have different buyers or dates. Th
 isn't changed. Press **Enter** to finish.
 
 ### `--setup`
-Makes a new VAT sheet and Stock Sheet from two blank Google Sheets, laid out like the
-originals:
+Makes an example VAT sheet and Stock Sheet from two blank Google Sheets, to try the script
+out or show what it does. They're laid out like the originals:
 - **VAT sheet**: headers A–J (receipt, date bought, item, seller, cost, date sold, price paid,
   buyer, margin, VAT due), with **MARGIN ON SALE** `=G-E` and **VAT DUE** `=0.1667*I`
   (1/6 of the margin, the margin scheme rate). Each new sale's row copies these formulas.
 - **Stock Sheet**: headers A–H as described in [The sheets](#the-sheets).
 - Both get a table with a coloured header and banded rows, a frozen header row, column
   widths, £ and date formats, and the UK locale.
+
+They're filled with made-up stock and sales (every name is fictional), set up so each feature
+has something to work on:
+
+| Try | What's there |
+|---|---|
+| Recording a sale (any platform) | Unsold stock, including two copies of *Space Quest Adventures* (the oldest is offered first) and two *Squishy Stress Balls*. |
+| `--fill` | The *Puzzle Platformer 2* sale was entered as not in stock, but it is in the Stock Sheet. |
+| `--merge` | The two *Blu-ray Film Collection* rows (VAT rows 5–6) were really one listing. |
+| Margin and VAT | Sales at a profit, and one at a loss (the *Striker Rookie* card). |
 
 Make the sheets yourself, in your own Drive, so that you own them. A service account can't
 own files. For safety, setup refuses any sheet that already has something in it. If `.env`
@@ -210,7 +226,8 @@ the repository; keep the sheets private too.
 | File | |
 |---|---|
 | `record_sales.py` | The script to run: opens the sheets, handles the arguments, `--merge` and `--fill`. |
-| `newsheets.py` | `--setup`: lays out new blank sheets. |
+| `newsheets.py` | `--setup`: makes the example sheets. Run it on its own (`python newsheets.py`, needs `pip install openpyxl`) to remake the Excel files in `examples/`. |
+| `examples/` | The example VAT sheet and Stock Sheet as Excel files, to import into Google Sheets. |
 | `common.py` | Shared code: matching stock, splitting prices, writing to both sheets. |
 | `vinted.py` | Reads copied Vinted conversation pages. |
 | `reports.py` | Shared eBay/Shopify report handling: finding, reading and trimming the CSV. |
