@@ -1,0 +1,10 @@
+__pycache__
+.venv
+# Keys and credentials (service_account.json, ...)
+*.json
+# ...except the placeholder example, which holds no real key
+!service_accountexample.json
+# Settings: the sheet IDs (.env.example is the placeholder copy)
+.env
+# Order reports and exports: buyers' names and addresses
+*.csv
