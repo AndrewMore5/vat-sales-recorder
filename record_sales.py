@@ -30,21 +30,38 @@ from common import (VAT_LABELS, SalesBook, ask, ask_price, autofill_rows, combin
                     print_stock_updates, print_vat_row, purchase_details, sheet_tables, stock_item,
                     stock_sale_updates, vat_records, write_stock_updates, write_vat_cells)
 
-GOOGLE_CREDS = Path(__file__).parent / "service_account.json"
-SETTINGS = Path(__file__).parent / ".env"  # the sheet IDs; see .env.example
+HERE = Path(__file__).parent
+SETTINGS = HERE / ".env"  # the sheet IDs, and optionally where the key is; see .env.example
 TAB = "Sheet1"
 
 
+def read_settings():
+    """The KEY=value lines in .env ({} if there's no .env)."""
+    settings = {}
+    if SETTINGS.exists():
+        for line in SETTINGS.read_text(encoding="utf-8").splitlines():
+            key, sep, value = line.partition("=")
+            if sep and not key.strip().startswith("#"):
+                settings[key.strip()] = value.strip().strip("\"'")
+    return settings
+
+
+def credentials_path():
+    """The Google service account key: GOOGLE_CREDENTIALS in .env if set (a full path, or one
+    relative to this folder), or else service_account.json in this folder."""
+    path = HERE / (read_settings().get("GOOGLE_CREDENTIALS") or "service_account.json")
+    if not path.exists():
+        raise SystemExit(f"No Google service account key at {path}. See the README's setup steps"
+                         " (or set GOOGLE_CREDENTIALS in .env to where the key is).")
+    return path
+
+
 def sheet_ids():
-    """The VAT sheet's and Stock Sheet's IDs, from the KEY=value lines in .env."""
+    """The VAT sheet's and Stock Sheet's IDs, from .env."""
     if not SETTINGS.exists():
         raise SystemExit("No .env file: run with --setup to make new sheets, or copy .env.example"
                          " to .env and put in your sheet IDs.")
-    settings = {}
-    for line in SETTINGS.read_text(encoding="utf-8").splitlines():
-        key, sep, value = line.partition("=")
-        if sep and not key.strip().startswith("#"):
-            settings[key.strip()] = value.strip().strip("\"'")
+    settings = read_settings()
     ids = [settings.get(key, "") for key in ("VAT_SHEET_ID", "STOCK_SHEET_ID")]
     if not all(ids) or any(i.startswith("your-") for i in ids):
         raise SystemExit("Put your VAT_SHEET_ID and STOCK_SHEET_ID in .env (see .env.example).")
@@ -184,9 +201,10 @@ def open_copy(gc, sh):
 
 
 def main():
-    gc = gspread.service_account(filename=GOOGLE_CREDS, http_client=PatientClient)
+    creds = credentials_path()
+    gc = gspread.service_account(filename=creds, http_client=PatientClient)
     if "--setup" in sys.argv:
-        return newsheets.run(gc, GOOGLE_CREDS, SETTINGS)
+        return newsheets.run(gc, creds, SETTINGS)
     vat_id, stock_id = sheet_ids()
     vat_sh, stock_sh = gc.open_by_key(vat_id), gc.open_by_key(stock_id)
     if "--test" in sys.argv:

@@ -187,19 +187,31 @@ def open_blank(gc, what, robot):
 
 
 def save_ids(path, vat_id, stock_id):
-    """Write the sheet IDs to .env, after checking before replacing different ones."""
-    if path.exists():
-        old = path.read_text(encoding="utf-8")
-        if vat_id in old and stock_id in old:
+    """Write the sheet IDs to .env, after checking before replacing different ones. The rest of
+    .env (e.g. GOOGLE_CREDENTIALS) is kept as it was."""
+    new = {"VAT_SHEET_ID": vat_id, "STOCK_SHEET_ID": stock_id}
+
+    def key(line):
+        return line.partition("=")[0].strip()
+
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    old = [line for line in lines if key(line) in new]
+    if old:
+        if all(line.partition("=")[2].strip().strip("\"'") == new[key(line)] for line in old):
             return
-        print(f"\n.env already has sheet IDs in it:\n{old.strip()}")
+        print("\n.env already has sheet IDs in it:\n  " + "\n  ".join(old))
         if not confirm("Replace them with the new sheets' IDs? (copy the old ones above if you may need them)",
                        default=False):
             print(f"  .env not changed. The new IDs are:\n  VAT_SHEET_ID={vat_id}\n  STOCK_SHEET_ID={stock_id}")
             return
-    path.write_text("# The Google Sheets this script records sales in: the long ID in each sheet's URL,\n"
-                    "# docs.google.com/spreadsheets/d/<ID>/edit\n"
-                    f"VAT_SHEET_ID={vat_id}\nSTOCK_SHEET_ID={stock_id}\n", encoding="utf-8")
+    if not lines:
+        lines = ["# The Google Sheets this script records sales in: the long ID in each sheet's URL,",
+                 "# docs.google.com/spreadsheets/d/<ID>/edit"]
+    # The new IDs go where the first old one was (or at the end); every other line stays.
+    at = next((i for i, line in enumerate(lines) if key(line) in new), len(lines))
+    kept = [line for line in lines if key(line) not in new]
+    kept[at:at] = [f"{k}={v}" for k, v in new.items()]
+    path.write_text("\n".join(kept) + "\n", encoding="utf-8")
     print("  Saved the sheet IDs in .env.")
 
 
