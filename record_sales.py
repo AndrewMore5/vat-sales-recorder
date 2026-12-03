@@ -56,10 +56,11 @@ class PatientClient(HTTPClient):
 
     Google allows 60 changes a minute, and each sale saved takes 3, so saving quickly
     (e.g. through many not-in-stock Shopify items) can hit the limit. Busy or briefly
-    unavailable servers are retried the same way.
+    unavailable servers are retried the same way. The limit counts changes over the last
+    minute, so waiting less than about 30 seconds rarely helps.
     """
     def request(self, *args, **kwargs):
-        for wait in (10, 20, 30, 60, 60):
+        for wait in (30, 30, 60, 60):
             try:
                 return super().request(*args, **kwargs)
             except APIError as e:
