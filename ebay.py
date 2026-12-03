@@ -31,12 +31,11 @@ def read_orders(path):
         # An order of several different items has a summary row (no title), then a row per item.
         items = [line for line in lines if line["Item title"]]
         quantity = [int(line["Quantity"] or 1) for line in items]
+        total = pence(order["Total price"])
+        if not total:  # fully refunded: ignored completely, not even counted as skipped
+            continue
         if not order["Dispatched on date"]:
             skipped["not dispatched (or cancelled)"] += 1
-            continue
-        total = pence(order["Total price"])
-        if not total:
-            skipped["refunded"] += 1
             continue
         # "Sold for" is the price of one item; postage isn't part of the price recorded.
         prices = [pence(line["Sold for"]) * q for line, q in zip(items, quantity)]

@@ -29,7 +29,7 @@ the rest with that name) this time. It saves straight away; **Save?** is only as
 stock row was picked, the order has a warning, or the date bought is after the date sold.
 After an item that isn't in stock, it offers to add all the others with the same name at once.
 - Only items that have been **sent** (eBay: dispatched; Shopify: fulfilled).
-- **Cancelled** and **fully refunded** orders are skipped.
+- **Fully refunded** orders are ignored completely (not recorded or listed); **cancelled** ones are skipped.
 - **Buyer**: the buyer's real name (Shopify: the billing name, i.e. who paid).
 - **Price**: the item price only, **no postage**. Each unit gets its own VAT row
   (2 × £7.50 is two rows of £7.50), with the order date as date sold.
@@ -39,12 +39,15 @@ Each order is taken out of the report once it's in the VAT sheet, and when nothi
 recordable is left the script offers to delete the report.
 
 ## Partial refunds and discounts
-- **Partly refunded orders: still to decide.** For now each one is shown with a warning
-  that the price is from before the refund. Check the order on eBay or Shopify, then save it,
-  or press `n` at Save to skip it and enter it by hand. Once you know how these should be
-  recorded (e.g. price minus the refund), tell me and I'll make the script do it.
-  (A Shopify refund for exactly the items that weren't sent isn't flagged: those items
-  are skipped anyway.)
+- **Shopify**: the export only gives each order's refund total, so the script works out what
+  was refunded from the amount:
+  - a refund of just the postage, or of items that weren't sent: nothing changes;
+  - a refund matching whole items (with or without the postage): those items are left out,
+    and the order is shown with a note saying which, to check before saving;
+  - everything sent refunded: ignored, like a fully refunded order;
+  - anything else: a warning that the price is from before the refund.
+- **eBay partly refunded orders** are shown with a warning that the price is from before the
+  refund. Check the order, then save it, or press `n` at Save to skip it and enter it by hand.
 - **Shopify discount codes** are flagged the same way: the price shown is before the discount.
 
 Buyer names are personal data under UK GDPR, so keep the sheets and the reports private.

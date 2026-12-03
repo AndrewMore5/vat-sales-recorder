@@ -156,12 +156,17 @@ Then:
 
 What's recorded:
 - only items that have been sent (eBay: dispatched; Shopify: fulfilled);
-- not cancelled or fully refunded orders;
+- not cancelled orders; fully refunded orders are ignored completely (not recorded or listed);
 - the buyer's real name (Shopify: the billing name);
 - the item price with **no postage**, one VAT row per unit, with the order date as the date sold.
 
-Partly refunded orders and Shopify discount codes are shown with a **warning**, because the
-price is from before the refund or discount. Check the order before saving.
+**Shopify refunds**: the export only gives each order's refund total, so the script works out
+what was refunded from the amount. A refund of just the postage changes nothing. A refund that
+matches whole items (with or without the postage) leaves those items out, and the order is
+shown with a note saying which. If everything sent was refunded, the order is ignored like a fully refunded one.
+
+A refund it can't match, an eBay partial refund, or a Shopify discount code is shown with a
+**warning**, because the price is from before the refund or discount. Check the order before saving.
 
 Each order is removed from the report once all its items are in the VAT sheet. When
 nothing recordable is left, it offers to delete the report. In `--test` mode the report is
