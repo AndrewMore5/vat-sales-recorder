@@ -187,7 +187,7 @@ def word_weights(stock):
     """Each stock item's name as a set of words, and how much each word counts when linking
     VAT rows to stock rows (linked_stock_rows; searches rank with match_ranker):
     a word shared with few stock items (e.g. "bourne") counts far more than a common one ("ps3").
-    Identical names count once, so many copies of one item (e.g. 30 GTA 6 replicas) don't make
+    Identical names count once, so many copies of one item (e.g. 30 of the same game) don't make
     their own words look common."""
     names = [words(r[0]) for r in stock]
     distinct = {frozenset(name) for name in names}

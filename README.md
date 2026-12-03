@@ -204,10 +204,18 @@ has something to work on:
 
 | Try | What's there |
 |---|---|
-| Recording a sale (any platform) | Unsold stock, including two copies of *Space Quest Adventures* (the oldest is offered first) and two *Squishy Stress Balls*. |
+| `--ebay` | 6 example orders. Two buyers of *Space Quest Adventures* get the two copies, oldest first; one order has two different items; one was partly refunded (warning); one hasn't been sent (skipped); one was fully refunded (ignored). |
+| `--shopify` | 9 example orders. 2 *Squishy Stress Balls* matched to stock; 3 *Glow Edition* balls that aren't in stock (offered to add all at once); a postage-only refund (recorded normally); a refunded keyring (left out); a discount code (warning); an unsent order and a fully refunded one. |
+| Vinted (no argument) | Open `examples/vinted-sale-EXAMPLE.txt` and press **Ctrl+A**, **Ctrl+C** while the script waits. `vinted-bundle-EXAMPLE.txt` is a 2-item bundle: when asked for the item names, paste the two lines at the bottom of the file. |
 | `--fill` | The *Puzzle Platformer 2* sale was entered as not in stock, but it is in the Stock Sheet. |
 | `--merge` | The two *Blu-ray Film Collection* rows (VAT rows 5–6) were really one listing. |
 | Margin and VAT | Sales at a profit, and one at a loss (the *Striker Rookie* card). |
+
+Setup copies the example eBay and Shopify reports from `examples/` into `ebaycsv/` and
+`shopifycsv/`, unless a real report is already waiting there. The script edits and then deletes
+the copy as it records, and the original stays in `examples/`, so to run the demo again, set up
+fresh sheets or copy the report back in. An example report is never recorded into sheets that
+aren't the example ones: the script stops and says so.
 
 Make the sheets yourself, in your own Drive, so that you own them. A service account can't
 own files. For safety, setup refuses any sheet that already has something in it. If `.env`
@@ -232,10 +240,13 @@ the repository; keep the sheets private too.
 |---|---|
 | `record_sales.py` | The script to run: opens the sheets, handles the arguments, `--merge` and `--fill`. |
 | `newsheets.py` | `--setup`: makes the example sheets. Run it on its own (`python newsheets.py`, needs `pip install openpyxl`) to remake the Excel files in `examples/`. |
-| `examples/` | The example VAT sheet and Stock Sheet as Excel files, to import into Google Sheets. |
+| `examples/` | The example VAT sheet and Stock Sheet as Excel files, to import into Google Sheets, and made-up orders to record on them: an eBay report, a Shopify export and two copied Vinted pages. |
 | `common.py` | Shared code: matching stock, splitting prices, writing to both sheets. |
 | `vinted.py` | Reads copied Vinted conversation pages. |
 | `reports.py` | Shared eBay/Shopify report handling: finding, reading and trimming the CSV. |
 | `ebay.py` / `shopify.py` | Read each platform's report. |
 | `.env.example` | Placeholder for `.env`, which holds your sheet IDs. |
 | `SETUP.md` | More detail on the eBay and Shopify reports. |
+
+## Licence
+MIT: see [LICENSE](LICENSE). Free to use, change and share, with no warranty.

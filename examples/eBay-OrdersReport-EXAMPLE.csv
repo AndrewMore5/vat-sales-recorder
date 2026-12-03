@@ -1,0 +1,13 @@
+﻿,,,,,,,,,,
+Sales record number,Order number,Buyer username,Buyer name,Item title,Quantity,Sold for,Postage and packaging,Total price,Sale date,Dispatched on date
+101,10-00001-00001,gav_games,Gavin Hart,Space Quest Adventures - Sony PS3 Game Boxed,1,£6.00,£2.50,£8.50,01-Nov-26,02-Nov-26
+102,10-00002-00002,priya_s,Priya Shah,Space Quest Adventures - Sony PS3 Game Boxed,1,£5.50,£2.50,£8.00,03-Nov-26,04-Nov-26
+103,10-00003-00003,owen_f,Owen Fisher,,,,£3.00,£11.00,05-Nov-26,06-Nov-26
+,10-00003-00003,,,Super Kart Racer 2 - Nintendo Wii Game Boxed,1,£5.00,,,,
+,10-00003-00003,,,Handheld Console Carry Case - Black,1,£3.00,,,,
+104,10-00004-00004,lucy_f,Lucy Ford,Wii Remote - White,1,£7.00,£2.50,£9.50,07-Nov-26,
+105,10-00005-00005,ben_a,Ben Archer,Wii Remote - White,1,£7.00,£2.50,£0.00,08-Nov-26,09-Nov-26
+106,10-00006-00006,hana_m,Hana Mills,Wii Remote - White,1,£8.00,£2.50,£6.50,10-Nov-26,11-Nov-26
+,,,,,,,,,,
+6,record(s) downloaded,,,,,,,,,
+Seller ID : example_seller

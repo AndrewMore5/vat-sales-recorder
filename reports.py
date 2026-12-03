@@ -91,6 +91,13 @@ def remove_recorded(path, id_column, orders, book):
     return sorted(removed)
 
 
+def is_example_book(book):
+    """Whether `book`'s VAT sheet is an example one made by --setup (it has the first example sale)."""
+    from newsheets import EXAMPLE_SALES
+    first = EXAMPLE_SALES[0]
+    return book.recorded[sale_key(first[2], first[7], first[5])] > 0
+
+
 def record_report(book, path, platform, id_column, read_orders):
     """Record the orders in a downloaded report in `book` (a common.SalesBook).
 
@@ -98,6 +105,9 @@ def record_report(book, path, platform, id_column, read_orders):
     Counter of orders skipped, by reason. `id_column` is the report's order number column.
     """
     print(f"Reading {path.name}")
+    if "example" in path.name.lower() and not is_example_book(book):
+        raise SystemExit(f"{path.name} is the made-up example report, and these aren't the example sheets"
+                         " (see --setup), so it won't be recorded. Delete it from its folder.")
     all_orders, skipped = read_orders(path)
     orders = all_orders
     since = parse_date(ask_date(f"Record {platform} sales from (date, or Enter for everything in the report)"))

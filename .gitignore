@@ -8,3 +8,5 @@ __pycache__
 .env
 # Order reports and exports: buyers' names and addresses
 *.csv
+# ...except the made-up example reports
+!examples/*.csv

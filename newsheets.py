@@ -6,17 +6,25 @@ originals (headers, a table with a coloured header and banded rows, frozen heade
 widths, £ and date formats, and the MARGIN and VAT DUE formulas) and are filled with made-up
 example stock and sales (see EXAMPLE_STOCK and EXAMPLE_SALES). Their IDs are then saved in .env.
 
+The examples folder also has made-up orders to record on them: an eBay report and a Shopify
+export (copied into ebaycsv and shopifycsv here; see copy_example_reports) and two copied Vinted
+pages. reports.py won't record those example reports into any other sheets.
+
 The sheets are made by you (so you own them) and shared with the service account; a
 service account can't own files itself.
 """
 import json
 import re
+import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
 
 from common import confirm
 
+EXAMPLES = Path(__file__).parent / "examples"
+# The example reports, and the platform folder each goes in to be recorded.
+EXAMPLE_REPORTS = {"eBay-OrdersReport-EXAMPLE.csv": "ebaycsv", "orders_export_EXAMPLE.csv": "shopifycsv"}
 GBP = {"type": "CURRENCY", "pattern": "[$£-809]#,##0.00"}
 WHITE, PALE = {"red": 1, "green": 1, "blue": 1}, {"red": 0.965, "green": 0.973, "blue": 0.976}
 VAT_HEADER = {"red": 0.208, "green": 0.408, "blue": 0.329}  # the header colours of the originals
@@ -77,6 +85,9 @@ EXAMPLE_STOCK = [
      "15/10/2026", "15.00", "Riley Evans"],
     ["Football Trading Card - Midfielder Silver /99", "10/10/2026", "4.00", "Card Fair", "#107"],
     ["Classic Arcade Collection - Xbox 360 Game", "12/10/2026", "1.00", "Car Boot Sale", "#108"],
+    ["Football Trading Card - Defender Bronze /199", "10/10/2026", "2.00", "Card Fair", "#107"],
+    ["Super Kart Racer 2 - Nintendo Wii Game Boxed", "14/10/2026", "2.50", "Car Boot Sale", "#109"],
+    ["Handheld Console Carry Case - Black", "14/10/2026", "1.50", "Car Boot Sale", "#109"],
 ]
 # VAT sheet rows (A-H; the formulas go in I and J), showing what each part of the script does:
 EXAMPLE_SALES = [
@@ -212,10 +223,29 @@ def run(gc, creds_path, env_path):
     set_up(stock, STOCK_COLUMNS, "Stock", STOCK_HEADER, EXAMPLE_STOCK)
     print(f"  Stock Sheet set up, with {len(EXAMPLE_STOCK)} example items.")
     save_ids(env_path, vat.spreadsheet.id, stock.spreadsheet.id)
+    copy_example_reports()
     print("\nDone. Things to try:\n"
-          "  record_sales.py           record a Vinted sale (or --ebay / --shopify with a report)\n"
-          "  record_sales.py --fill    match the Puzzle Platformer 2 sale to its stock row\n"
-          "  record_sales.py --merge   combine the two Blu-ray rows into one listing")
+          "  record_sales.py --ebay      record the example eBay orders\n"
+          "  record_sales.py --shopify   record the example Shopify orders\n"
+          "  record_sales.py             Vinted: open examples\\vinted-sale-EXAMPLE.txt (or the bundle\n"
+          "                              one) and press Ctrl+A, Ctrl+C while the script waits\n"
+          "  record_sales.py --fill      match the Puzzle Platformer 2 sale to its stock row\n"
+          "  record_sales.py --merge     combine the two Blu-ray rows into one listing")
+
+
+def copy_example_reports():
+    """Copy the example eBay and Shopify reports into their folders, ready to record. Not where
+    a real report is waiting: the newest report is the one read, so the example would hide it."""
+    for name, folder in EXAMPLE_REPORTS.items():
+        target = EXAMPLES.parent / folder
+        waiting = [p.name for p in target.glob("*.csv") if "example" not in p.name.lower()]
+        if waiting:
+            print(f"  {folder} already has a report ({', '.join(waiting)}), so the example one wasn't"
+                  f" copied there. To try it, move that out and copy examples\\{name} in.")
+            continue
+        target.mkdir(exist_ok=True)
+        shutil.copy2(EXAMPLES / name, target / name)
+        print(f"  Copied the example orders to {folder}\\{name}.")
 
 
 def export_examples(folder):
