@@ -418,9 +418,10 @@ def new_row_requests(ws, row, tables, formula_cols, last=None):
     """Requests to get a new VAT row ready (or rows `row` to `last`).
 
     Stretches the table down to include it, so it gets the table's formatting (typing
-    below a table in the browser does this; the API doesn't), and copies the formatting
-    (borders etc.) and formulas (MARGIN and VAT DUE) from the row above. `tables` is kept
-    up to date as it grows.
+    below a table in the browser does this; the API doesn't), copies the formatting
+    (fonts, alignment etc.) and formulas (MARGIN and VAT DUE) from the row above, and draws
+    thin borders round every cell in the table's columns - so a new, empty sheet's first rows
+    get them too, with no row above to copy them from. `tables` is kept up to date as it grows.
     """
     requests, last = [], last or row
     for t in tables:
@@ -437,6 +438,13 @@ def new_row_requests(ws, row, tables, formula_cols, last=None):
         # (Pasted into several rows, each gets the formula with its own row number.)
         requests += [{"copyPaste": {"source": cell_range(ws, row - 1, c), "destination": cell_range(ws, row, c, last),
                                     "pasteType": "PASTE_FORMULA"}} for c in formula_cols]
+    # After the copied formatting, which would otherwise replace them.
+    line = {"style": "SOLID"}
+    requests += [{"updateBorders": {
+        "range": {"sheetId": ws.id, "startRowIndex": row - 1, "endRowIndex": last,
+                  "startColumnIndex": t["range"].get("startColumnIndex", 0), "endColumnIndex": t["range"]["endColumnIndex"]},
+        **{side: line for side in ("top", "bottom", "left", "right", "innerHorizontal", "innerVertical")}}}
+        for t in tables]
     return requests
 
 

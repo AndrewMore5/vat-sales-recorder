@@ -148,7 +148,13 @@ def set_up(ws, columns, table_name, header_colour, rows, formulas=None):
     # UK locale, so £ prices and dd/mm/yyyy dates are read the way the script writes them.
     sh.batch_update({"requests": [{"updateSpreadsheetProperties": {
         "properties": {"locale": "en_GB", "timeZone": "Europe/London"}, "fields": "locale,timeZone"}}]})
-    sh.batch_update({"requests": layout_requests(ws, columns, table_name, header_colour)})
+    # Thin borders round the headers and example rows, as rows the script adds get (see common.new_row_requests).
+    line = {"style": "SOLID"}
+    borders = {"updateBorders": {
+        "range": {"sheetId": ws.id, "startRowIndex": 0, "endRowIndex": len(rows) + 1,
+                  "startColumnIndex": 0, "endColumnIndex": len(columns)},
+        **{side: line for side in ("top", "bottom", "left", "right", "innerHorizontal", "innerVertical")}}}
+    sh.batch_update({"requests": layout_requests(ws, columns, table_name, header_colour) + [borders]})
     # As if typed in, so the dates and prices become real dates and numbers.
     ws.update(sheet_values(columns, rows, formulas), "A1", value_input_option="USER_ENTERED")
 
