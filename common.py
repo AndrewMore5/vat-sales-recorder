@@ -648,6 +648,15 @@ class SalesBook:
         # aren't entered twice.
         self.recorded = Counter(sale_key(r[2], r[6], r[5]) for r in recs.values())
         self.used_stock = set()  # stock rows matched to a sale this run, so they can't be picked twice
+        self.first_new_row = self.next_row  # to tell whether anything was saved this run
+
+    def fit_item_column(self):
+        """Resize the ITEM column to fit its longest item (Fit to data in Google Sheets), if any
+        rows were added this run. Done once at the end rather than per sale, to save requests."""
+        if self.next_row > self.first_new_row:
+            c = self.vat_cols[2]
+            self.vat.spreadsheet.batch_update({"requests": [{"autoResizeDimensions": {"dimensions": {
+                "sheetId": self.vat.id, "dimension": "COLUMNS", "startIndex": c, "endIndex": c + 1}}}]})
 
     def is_recorded(self, item, buyer):
         """Whether this item and buyer are in the VAT sheet on any date."""

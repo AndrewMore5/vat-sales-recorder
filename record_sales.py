@@ -230,7 +230,11 @@ def main():
     if "--fill" in sys.argv:
         return fill_rows(vat, vat_cols, stock_ws, stock)
     platform = ebay if "--ebay" in sys.argv else shopify if "--shopify" in sys.argv else vinted
-    platform.run(SalesBook(vat, vat_cols, recs, stock_ws, stock))
+    book = SalesBook(vat, vat_cols, recs, stock_ws, stock)
+    try:
+        platform.run(book)
+    finally:  # also when stopped part-way (Ctrl+C)
+        book.fit_item_column()
 
 
 if __name__ == "__main__":
