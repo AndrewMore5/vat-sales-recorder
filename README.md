@@ -185,6 +185,10 @@ pick the stock row(s), and confirm. It fills in only the blank receipt, date bou
 and cost cells, and marks the stock rows sold (a sale over several rows is split by cost).
 Press **Enter** to finish.
 
+The list shows 20 rows at a time: type **+** for the next 20. Type words instead of a row
+number (e.g. `kfc doomsday`) to list only the rows whose item has them all, and **-** to
+show every row again.
+
 ### `--merge`
 Enter the VAT row numbers to combine, e.g. `72-75` or `40,41,43`. You can change the item
 name and the total price. Costs are added up, and the first row becomes the merged row; the

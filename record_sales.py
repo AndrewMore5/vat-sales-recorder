@@ -33,6 +33,7 @@ from common import (VAT_LABELS, SalesBook, ask, ask_price, autofill_rows, combin
 HERE = Path(__file__).parent
 SETTINGS = HERE / ".env"  # the sheet IDs, and optionally where the key is; see .env.example
 TAB = "Sheet1"
+FILL_PAGE = 20  # VAT rows listed at a time by --fill
 
 
 def read_settings():
@@ -146,27 +147,58 @@ def fill_rows(vat, vat_cols, stock_ws, stock):
     Matches the row's item to the Stock Sheet (several rows can be picked for one listing),
     fills in the row's blank receipt, date bought, seller and cost, and marks the stock rows
     sold with the price split by cost. Cells that already have a value are kept.
+
+    The rows are listed FILL_PAGE at a time (+ shows the next ones), so a long list doesn't
+    scroll out of the terminal; typing words lists only the rows whose item has them all.
     """
     used = set()  # stock rows matched this run
+    search, start = "", 0
     while True:
         recs = vat_records(vat.get_all_values(), vat_cols)
         # Rows already linked to their stock rows are completed by autofill_rows when the script
         # starts (once the Stock Sheet has the details), so only unlinked ones are listed.
         linked = linked_stock_rows(stock, recs)
-        missing = [n for n, r in recs.items() if r[2] and not all((r[0], r[1], r[3], r[4])) and n not in linked]
-        print("\nVAT rows not matched to the Stock Sheet:")
-        for n in missing:
+        # A missing receipt number alone doesn't count: the stock row may have none to copy
+        # (e.g. a Vinted order number instead of #123), and the row would never leave the list.
+        missing = [n for n, r in recs.items() if r[2] and not all((r[1], r[3], r[4])) and n not in linked]
+        if search:
+            missing = [n for n in missing if all(w in recs[n][2].lower() for w in search.lower().split())]
+        if start >= len(missing):  # e.g. the last page's rows have all been filled in
+            start = 0
+        page = missing[start:start + FILL_PAGE]
+        print(f"\n{len(missing)} VAT row(s) not matched to the Stock Sheet"
+              + (f' with "{search}" in the item' if search else "")
+              + (f", showing {start + 1}-{start + len(page)}" if len(page) < len(missing) else "") + ":")
+        for n in page:
             print(f"  Row {n}: {recs[n][2]} | sold {recs[n][5] or '-'} for {recs[n][7] or '-'} to {recs[n][6] or '-'}")
         if not missing:
             print("  None.")
-        choice = input("VAT row number to fill in - Enter to finish: ").strip()
+        more = start + FILL_PAGE < len(missing)
+        choice = input("VAT row number to fill in, or words to search the list"
+                       + (", + for the next ones" if more else ", + to go back to the start" if start else "")
+                       + (", - to show them all again" if search else "") + " - Enter to finish: ").strip()
         if not choice:
             break
-        n = int(choice) if choice.isdigit() else 0
+        if choice == "+":
+            start = start + FILL_PAGE if more else 0
+            continue
+        if choice == "-":
+            search, start = "", 0
+            continue
+        if not choice.isdigit():
+            search, start = choice, 0
+            continue
+        n = int(choice)
         if n not in recs or not recs[n][2]:
             print("  That isn't a VAT row with an item.")
             continue
         r = recs[n]
+        if all((r[1], r[3], r[4])):
+            # Already matched: picking again would mark another stock row sold for the same sale.
+            print(f"  Row {n} already has its date bought, seller and cost, so it's been matched before."
+                  + ("" if r[0] else " (It has no receipt number: add one by hand if the stock row has none.)"))
+            if not confirm("  Match it to more stock rows anyway?", default=False):
+                continue
         item, date_sold, buyer, price = r[2], r[5], r[6], money(r[7]) or ""
         info = stock_item(stock, item, pick_stock_rows(stock, item, date_sold, buyer, used))
         if not info["rows"]:
