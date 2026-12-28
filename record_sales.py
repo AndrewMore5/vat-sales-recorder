@@ -12,6 +12,7 @@ Run with --merge to combine VAT rows that were one listing into a single row.
 Run with --fill to match VAT rows entered as not in stock to the Stock Sheet.
 Run with --setup to turn two blank sheets into a new VAT sheet and Stock Sheet (newsheets.py).
 """
+import difflib
 import re
 import sys
 import time
@@ -25,10 +26,11 @@ import ebay
 import newsheets
 import shopify
 import vinted
-from common import (VAT_LABELS, SalesBook, ask, ask_price, autofill_rows, combine, confirm, confirm_save,
-                    linked_stock_rows, money, parse_picks, pence, pick_stock_rows, pounds,
-                    print_stock_updates, print_vat_row, purchase_details, sheet_tables, stock_item,
-                    stock_sale_updates, vat_records, write_stock_updates, write_vat_cells)
+from common import (VAT_LABELS, SalesBook, ask, ask_price, autofill_rows, can_be_this_sale, combine, confirm,
+                    confirm_save, earliest_date, linked_stock_rows, match_ranker, money, parse_picks, pence,
+                    pick_stock_rows, pounds, print_stock_updates, print_vat_row, purchase_details, sheet_tables,
+                    stock_details, stock_item, stock_sale_updates, vat_records, words, write_stock_updates,
+                    write_vat_cells)
 
 HERE = Path(__file__).parent
 SETTINGS = HERE / ".env"  # the sheet IDs, and optionally where the key is; see .env.example
@@ -200,7 +202,8 @@ def fill_rows(vat, vat_cols, stock_ws, stock):
             if not confirm("  Match it to more stock rows anyway?", default=False):
                 continue
         item, date_sold, buyer, price = r[2], r[5], r[6], money(r[7]) or ""
-        info = stock_item(stock, item, pick_stock_rows(stock, item, date_sold, buyer, used))
+        taken = taken_by_other_sales(stock, recs, linked, n)
+        info = stock_item(stock, item, pick_stock_rows(stock, item, date_sold, buyer, used | taken))
         if not info["rows"]:
             print("  Not matched - nothing changed.")
             continue
@@ -217,6 +220,115 @@ def fill_rows(vat, vat_cols, stock_ws, stock):
         write_stock_updates(stock_ws, stock, updates)
         used.update(info["rows"])
         print("  Saved.")
+        if len(info["rows"]) == 1:  # one stock item (not a bundle): offer the same item's other sales that day
+            unmatched = [m for m, x in recs.items() if m != n and x[2] and not all((x[1], x[3], x[4]))
+                         and m not in linked]  # every unmatched row, not just those the search shows
+            fill_same_day(vat, vat_cols, stock_ws, stock, recs, item, info["rows"][0], date_sold, unmatched, used)
+
+
+def taken_by_other_sales(stock, recs, linked, n):
+    """Stock rows already sold to VAT row n's buyer on its date that belong to the buyer's other,
+    already matched VAT rows that day - so they aren't offered for row n.
+
+    (The match list shows stock sold to the same buyer, in case the Stock Sheet was filled in
+    first; but if the buyer's other sales that day already account for those stock rows - e.g.
+    their 2 Pink Nice Ice Babies, when row n is their Blue one - they aren't this sale.)
+    Rows linked to another VAT row are always taken. The rest are taken when the buyer's
+    matched-but-unlinked VAT rows that day are at least as many as them, so it's certain.
+    """
+    r = recs[n]
+    buyer, day = r[6].strip().lower(), r[5]
+    if not buyer or not day:
+        return set()
+    sold = {i for i, s in enumerate(stock) if s[7].strip().lower() == buyer and s[5] == day}
+    others = [m for m, x in recs.items() if m != n and x[6].strip().lower() == buyer and x[5] == day
+              and all((x[1], x[3], x[4]))]  # the buyer's other sales that day that are already matched
+    taken = {i for m in others for i in linked.get(m, [])} & sold
+    unlinked = [m for m in others if m not in linked]
+    rest = sold - taken
+    return taken | (rest if rest and len(unlinked) >= len(rest) else set())
+
+
+def fill_same_day(vat, vat_cols, stock_ws, stock, recs, item, picked, date_sold, unmatched, used):
+    """After VAT row n is matched to stock row `picked`, offer to match the other unmatched VAT
+    rows sold the same day that are the same stock item, each to its own unsold stock row of
+    that name (oldest bought first), e.g. 12 lanterns sold on 12/10 in different colours.
+
+    A VAT row counts as the same item when its item has every word of the picked stock name
+    (extra words like a colour are fine) and that's the stock name it matches best. So
+    "... Purple w/ Sticker Sheet" and "... w/ Sticker Sheet - Random Colour" both go to
+    "... w/ Sticker Sheet", but a lantern without the sticker sheet doesn't, and nor does
+    "NeeDoh Sticker Sheet - Christmas" (no "Jack-Glow Lantern").
+    A row with the same title as the one just matched (`item`) always counts, so the same choice
+    is offered for it - e.g. "... w/ Sticker Sheet" sales matched to the plain lantern stock once
+    the sticker-sheet ones have run out.
+    """
+    name = stock[picked][0].strip().lower()
+    names, score = match_ranker(stock)
+    same_name = [i for i, r in enumerate(stock) if r[0].strip().lower() == name]
+    name_words = words(stock[picked][0])
+
+    def spelt_as_stock(title):
+        """The title's words, with near spellings of the stock name's words ("color" for
+        "colour", "grey" for "gray") changed to the stock name's spelling."""
+        return {next((s for s in name_words if len(w) >= 4 and len(s) >= 4
+                      and difflib.SequenceMatcher(None, w, s).ratio() >= 0.8), w) for w in words(title)}
+    picked_title = spelt_as_stock(item)
+
+    def best_is_this_item(title):
+        q = spelt_as_stock(title)
+        if not name_words or not name_words <= q:
+            return False
+        if q == picked_title:
+            return True
+        best = max((score(q, i) for i, nm in enumerate(names) if q & nm), default=0)
+        return best > 0 and any(score(q, i) >= best for i in same_name)
+
+    rows = [m for m in unmatched if recs[m][5] == date_sold and best_is_this_item(recs[m][2])]
+    if not rows:
+        return
+    plan, taken = [], set(used)
+    for m in rows:
+        buyer = recs[m][6]
+        # Only stock rows with what the VAT row needs, so nothing has to be asked for each one.
+        free = sorted((i for i in same_name if i not in taken and not stock[i][5]
+                       and can_be_this_sale(stock[i], i, date_sold, buyer, taken)
+                       and stock[i][1] and stock[i][3] and money(stock[i][2])),
+                      key=lambda i: (earliest_date(stock[i][1]), i))
+        if not free:
+            break
+        plan.append((m, free[0]))
+        taken.add(free[0])
+
+    print(f"\n{len(rows)} other unmatched VAT row(s) sold on {date_sold} are this item ({stock[picked][0].strip()}).")
+    if not plan:
+        print("  There are no more unsold stock rows of it to match them to.")
+        return
+    for m, i in plan:
+        print(f"  VAT row {m}: {recs[m][2]} | {recs[m][7] or '-'} to {recs[m][6] or '-'}"
+              f"  ->  stock row {i + 2} (bought {stock[i][1]} for {stock[i][2]})")
+    if len(plan) < len(rows):
+        print(f"  Only {len(plan)} unsold stock row(s) of it are left, so {len(rows) - len(plan)} can't be matched.")
+    if not confirm(f"Match these {len(plan)} too?"):
+        return
+    vat_changes, stock_updates = {}, []
+    for m, i in plan:
+        r = recs[m]
+        info = stock_item(stock, r[2], [i])
+        receipts, bought, sellers = stock_details(stock, [i])
+        details = (receipts, bought, sellers, info["cost"])
+        fills = [(k, v) for k, v in zip((0, 1, 3, 4), details) if v and not r[k]]
+        if fills:
+            vat_changes[m] = fills
+        updates = stock_sale_updates(stock, info, date_sold, r[6], money(r[7]) or "")
+        stock_updates += updates
+        for rr, _, si, v in updates:  # so the next row in the plan sees this one as sold
+            stock[rr][si] = v
+    if vat_changes:
+        write_vat_cells(vat, vat_cols, vat_changes)
+    write_stock_updates(stock_ws, stock, stock_updates)
+    used.update(i for _, i in plan)
+    print(f"  Saved {len(plan)} more.")
 
 
 def open_copy(gc, sh):
@@ -232,6 +344,15 @@ def open_copy(gc, sh):
     return gc.open_by_key(max(files, key=lambda f: f["modifiedTime"])["id"])
 
 
+def main_tab(sh):
+    """The tab with the sales or stock: the one called Sheet1, or else the first tab
+    (so renaming it, or adding more tabs after it, doesn't stop the script)."""
+    for ws in sh.worksheets():
+        if ws.title == TAB:
+            return ws
+    return sh.sheet1
+
+
 def main():
     creds = credentials_path()
     gc = gspread.service_account(filename=creds, http_client=PatientClient)
@@ -245,7 +366,7 @@ def main():
     for sh in (vat_sh, stock_sh):
         if sh.locale != "en_GB":
             print(f"Warning: '{sh.title}' is not set to the UK locale, so £ prices and dates may be misread.")
-    vat, stock_ws = vat_sh.worksheet(TAB), stock_sh.worksheet(TAB)
+    vat, stock_ws = main_tab(vat_sh), main_tab(stock_sh)
 
     vat_values = vat.get_all_values()
     headers = [h.strip().lower() for h in vat_values[0]] if vat_values else []

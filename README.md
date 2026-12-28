@@ -185,9 +185,24 @@ pick the stock row(s), and confirm. It fills in only the blank receipt, date bou
 and cost cells, and marks the stock rows sold (a sale over several rows is split by cost).
 Press **Enter** to finish.
 
+Stock already marked sold to the same buyer that day is still offered (in case the Stock Sheet
+was filled in first), unless the buyer's other matched sales that day account for it.
+
 The list shows 20 rows at a time: type **+** for the next 20. Type words instead of a row
 number (e.g. `kfc doomsday`) to list only the rows whose item has them all, and **-** to
 show every row again.
+
+After a row is matched to one stock row, any other unmatched rows sold **the same day** that
+are the same stock item are listed with an unsold stock row each (oldest bought first), and
+**Match these too?** fills them all at once. For example, 12 NeeDoh lanterns sold on 12/10 in
+different colours all go to the *… w/ Sticker Sheet* stock rows. A row only counts if its item
+has every word of the stock name (near spellings count, e.g. *Color* for *Colour*), so a
+lantern without the sticker sheet, a *NeeDoh Sticker Sheet - Christmas* on its own, or a
+lantern sold another day isn't included. Rows with exactly
+the same title as the one you matched are always offered the same stock, even if you picked
+a different stock name for it (e.g. the plain lanterns, once the sticker-sheet ones ran out).
+If there's less stock left than sales, as many as possible are matched and the rest stay in
+the list.
 
 ### `--merge`
 Enter the VAT row numbers to combine, e.g. `72-75` or `40,41,43`. You can change the item
